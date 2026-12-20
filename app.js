@@ -9,6 +9,23 @@ const config = require("./services/config");
 const Conversation = require("./services/conversation");
 const app = express();
 
+// In-memory webhook deduplication. Meta may retry webhook deliveries.
+const seenMessageIds = new Map();
+const MESSAGE_DEDUPE_TTL_MS = 24 * 60 * 60 * 1000;
+
+function isDuplicateMessage(messageId) {
+  if (!messageId) return false;
+  const now = Date.now();
+
+  for (const [id, seenAt] of seenMessageIds) {
+    if (now - seenAt > MESSAGE_DEDUPE_TTL_MS) seenMessageIds.delete(id);
+  }
+
+  if (seenMessageIds.has(messageId)) return true;
+  seenMessageIds.set(messageId, now);
+  return false;
+}
+
 app.use(urlencoded({ extended: true }));
 app.use(json({ verify: verifyRequestSignature }));
 
@@ -35,6 +52,10 @@ app.post("/webhook", (req, res) => {
             .catch(error => console.error("WhatsApp status handling failed:", error.message));
         }
         for (const message of value.messages || []) {
+          if (isDuplicateMessage(message.id)) {
+            console.log("Skipping duplicate WhatsApp message:", message.id);
+            continue;
+          }
           Conversation.handleMessage(phoneNumberId, message)
             .catch(error => console.error("WhatsApp message handling failed:", error.message));
         }
