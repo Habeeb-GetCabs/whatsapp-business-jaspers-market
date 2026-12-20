@@ -21,7 +21,7 @@ module.exports = Object.freeze({
       !process.env[key] || !process.env[key].trim()
     );
     if (missing.length) {
-      console.warn("WARNING: Missing required environment variables: " + missing.join(", "));
+      throw new Error("Missing required environment variables: " + missing.join(", "));
     }
   }
 });
